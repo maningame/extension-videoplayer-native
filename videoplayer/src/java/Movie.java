@@ -28,7 +28,8 @@ import java.lang.IllegalArgumentException;
 
 class Movie implements
 	MediaPlayer.OnPreparedListener,
-	MediaPlayer.OnCompletionListener {
+	MediaPlayer.OnCompletionListener,
+	MediaPlayer.OnErrorListener {
 
 	private int id;
 	private String uri;
@@ -50,6 +51,7 @@ class Movie implements
 	// Add more functions callback to C to convey messages
 	private native void videoIsReady(int id, int width, int height);
 	private native void videoIsFinished(int id);
+	private native void videoIsError(int id);
 
 	public Movie(final Context context, String _uri, int _id, boolean _playSound){
 		Logger.log("Movie: Movie()");
@@ -79,6 +81,7 @@ class Movie implements
 		mediaPlayer.setScreenOnWhilePlaying(true);
 		mediaPlayer.setOnPreparedListener(this);
 		mediaPlayer.setOnCompletionListener(this);
+		mediaPlayer.setOnErrorListener(this);
 		if(playSound){
 			mediaPlayer.setVolume(1.0f, 1.0f);
 		}else{
@@ -244,6 +247,16 @@ class Movie implements
 		Logger.log("Movie: onCompletion");
 		if (destroyed)return;
 		videoIsFinished(id);
+	}
+
+	// Returning true keeps MediaPlayer from reporting the failed playback as
+	// completed, which would look like a watched video to the game
+	@Override
+	public synchronized boolean onError(MediaPlayer mp, int what, int extra) {
+		Logger.log("Movie: onError what=" + what + " extra=" + extra);
+		if (destroyed)return true;
+		videoIsError(id);
+		return true;
 	}
 
 	public synchronized void destroy(){
