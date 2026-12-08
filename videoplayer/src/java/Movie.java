@@ -108,11 +108,17 @@ class Movie implements
 				try{
 					instance.mediaPlayer.setDisplay(holder);
 					instance.mediaPlayer.reset();
-					setDataSource();
-					instance.mediaPlayer.prepareAsync();
+					if (setDataSource()) {
+						instance.mediaPlayer.prepareAsync();
+						return;
+					}
 				}catch(IllegalStateException e) {
 					Logger.log(e.toString());
 				}
+
+				// Preparing never started, so MediaPlayer itself will not report
+				// anything and the game would wait for an event forever
+				videoIsError(id);
 			}
 
 			@Override
@@ -155,7 +161,8 @@ class Movie implements
 	// 1) Non-asset URI/path -> pass through to MediaPlayer (URI or file path).
 	// 2) Asset path -> try openFd() for uncompressed assets; if that fails (compressed),
 	//    copy to cache and point MediaPlayer at the cached file.
-	private void setDataSource() {
+	// Returns false if MediaPlayer was left without a data source.
+	private boolean setDataSource() {
 		String path = uri;
 		try {
 			if (!isAssetPath(path)) {
@@ -165,13 +172,13 @@ class Movie implements
 				} else {
 					mediaPlayer.setDataSource(path);
 				}
-				return;
+				return true;
 			}
 
 			try (AssetFileDescriptor afd = activity.getAssets().openFd(path)) {
 				Logger.log("Movie: openFd(): " + path);
 				mediaPlayer.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
-				return;
+				return true;
 			} catch (FileNotFoundException e) {
 				// Some packaging pipelines compress assets; compressed assets can't be opened with openFd().
 				Logger.log("Movie: openFd() failed, falling back to cache copy: " + e.toString());
@@ -180,6 +187,7 @@ class Movie implements
 			File cached = ensureAssetCopiedToCache(path);
 			Logger.log("Movie: setDataSource(cache): " + cached.getAbsolutePath());
 			mediaPlayer.setDataSource(cached.getAbsolutePath());
+			return true;
 		} catch (IllegalStateException e) {
 			Logger.log(e.toString());
 		} catch (IllegalArgumentException e) {
@@ -187,6 +195,7 @@ class Movie implements
 		} catch (IOException e) {
 			Logger.log(e.toString());
 		}
+		return false;
 	}
 
 	private boolean isAssetPath(String path) {
